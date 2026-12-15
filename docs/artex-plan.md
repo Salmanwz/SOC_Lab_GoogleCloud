@@ -1,5 +1,7 @@
 # GCP phase 2: ARTEX
 
+**Status (2026-12-15): built.** ARTEX 0.7.2 runs on `soc-lab-artex` (10.10.40.10) behind `soc-lab-egress-proxy` (10.10.10.20), both from Packer images. `make artex-verify` passes all 14 fence checks. Below is the design as built; the open decisions at the end were settled with defaults: v0.7.2, DeepSeek via OpenRouter, e2-standard-2, separate proxy VM.
+
 ARTEX (github.com/BaaRai/ARTEX) is an AI agent framework that runs offensive tasks with an LLM. In this lab it attacks vuln-host, and Wazuh on vuln-host shows what was detected. ARTEX itself never gets a path home.
 
 ## What gets built

@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Runs on every boot. The Packer image already has Docker, ARTEX's compose
+# files and every image pulled; this writes the secrets and starts ARTEX.
+set -euo pipefail
+A=/opt/artex
+
+systemctl enable --now docker
+
+# Containers (ARTEX's panel, runner, task workers) must never reach the
+# metadata server, DNS included: they resolve through Docker's embedded DNS.
+iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null \
+  || iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
+
+install -m 600 /dev/null "$A/.env"
+cat >"$A/.env" <<'ENV'
+${env}
+ENV
+
+# Settings ARTEX's compose file doesn't expose through .env.
+cat >"$A/docker-compose.lab.yml" <<'LAB'
+services:
+  artex:
+    environment:
+      ARTEX_DNS_RESOLVERS: "off"
+LAB
+
+cd "$A"
+docker compose -f docker-compose.ghcr.yml -f docker-compose.lab.yml up -d

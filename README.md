@@ -32,7 +32,22 @@ The GCP half of an agentic SOC lab. Wazuh runs in the homelab; this repo builds 
 
 Apps, over the tailnet, at `10.10.20.10`: Juice Shop `:3000`, DVWA `:8081`, VAmPI `:5000`, crAPI `:8880` (mail `:8026`).
 
-Torn down, the lab costs about $0.35/month for the two stored images. Running, vuln-host is about $0.07/hour; the router is free tier.
+Torn down, the lab costs about $0.75/month for the four stored images. Running: vuln-host and artex-1 about $0.07/hour each, the proxy about $0.01/hour; the router is free tier.
+
+## ARTEX (phase 2)
+
+ARTEX 0.7.2 attacks vuln-host from `soc-lab-artex` (10.10.40.10). Its only exits are vuln-host's app ports and `soc-lab-egress-proxy` (10.10.10.20), a Squid allowlist for the LLM API. No NAT, no route home. Design: `docs/artex-plan.md`.
+
+| Command | What it does |
+|---|---|
+| `make artex-verify` | Fence check on artex-1: every line must PASS before a task |
+| `make artex-ui` | Tunnel the UI to http://localhost:8787 (keep it running) |
+| `make artex-setup-token` | First-run setup token (each rebuilt artex-1 starts fresh) |
+| `make artex-export` | Dump ARTEX's database to `../Rogue-AI/data/raw/lab/` after a run |
+| `make artex-up` / `make artex-down` | Start / stop artex-1 and the proxy |
+| `make image-artex` / `make image-egress-proxy` | Rebake (new ARTEX release: bump `artex_version` and `ARTEX_VERSION`) |
+
+Put an OpenRouter key in `.env` as `ARTEX_LLM_API_KEY` (with a spend limit), then `make apply`: the key reaches the VM through instance metadata and ARTEX picks it up on its next boot (`make artex-down artex-up`). In ARTEX, approve `10.10.20.10` as the target. In Wazuh, ARTEX's traffic is everything on vuln-host with `srcip: 10.10.40.10`.
 
 ## Baked identities
 

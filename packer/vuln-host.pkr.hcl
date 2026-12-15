@@ -47,6 +47,7 @@ source "googlecompute" "vuln_host" {
   image_family      = "soc-lab-vuln-host"
   image_description = "vuln-host: Juice Shop, DVWA, VAmPI, crAPI behind nginx; Wazuh agent with baked key"
   image_labels      = { env = "lab", role = "vuln-host" }
+  state_timeout     = "20m" # big images take longer than the 5m default to register
 }
 
 build {

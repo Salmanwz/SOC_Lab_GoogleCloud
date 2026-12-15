@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Runs on every boot. Squid is baked into the image; this writes the allowlist.
+# Every request, allowed or refused, is logged to /var/log/squid/access.log.
+set -euo pipefail
+cat >/etc/squid/squid.conf <<'SQUID'
+http_port 3128
+
+acl artex   src ${client_cidr}
+acl llm_api dstdomain ${domains}
+acl SSL_ports port 443
+acl CONNECT method CONNECT
+
+http_access deny !SSL_ports
+http_access allow artex CONNECT llm_api
+http_access deny all
+
+access_log daemon:/var/log/squid/access.log squid
+cache deny all
+SQUID
+squid -k parse
+systemctl enable squid
+systemctl restart squid
