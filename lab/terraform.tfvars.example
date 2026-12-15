@@ -13,4 +13,6 @@ wazuh_agent_group     = "" # e.g. "gcp-targets"; create it on the manager first
 
 # Apps
 enable_crapi         = true
-targets_setup_egress = true # set false after the first build to keep targets offline
+targets_setup_egress = false # true only when use_vuln_host_image = false
+use_vuln_host_image  = true  # boot from the Packer image (make image-vuln-host)
+use_ts_router_image  = true  # boot from the Packer image (make image-ts-router)

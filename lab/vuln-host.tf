@@ -50,9 +50,23 @@ variable "crapi_ref" {
 }
 
 variable "targets_setup_egress" {
-  description = "Let targets reach the internet on 80/443 (apt, container images, Wazuh packages). Turn off once the host is built to keep it offline during exercises."
+  description = "Let targets reach the internet on 80/443. Only needed when vuln-host boots from plain Ubuntu (use_vuln_host_image = false); the Packer image already has everything."
+  type        = bool
+  default     = false
+}
+
+variable "use_vuln_host_image" {
+  description = "Boot vuln-host from the newest Packer image in family soc-lab-vuln-host (make image-vuln-host). False = plain Ubuntu, installed at first boot (~15 min, needs targets_setup_egress)."
   type        = bool
   default     = true
+}
+
+# Newest baked image. Building a new one and applying replaces vuln-host with
+# a clean copy; the baked Wazuh key keeps it the same agent.
+data "google_compute_image" "vuln_host" {
+  count   = var.use_vuln_host_image ? 1 : 0
+  family  = "soc-lab-vuln-host"
+  project = var.project_id
 }
 
 locals {
@@ -82,6 +96,15 @@ locals {
   nginx_conf = templatefile("${path.module}/scripts/nginx-vuln-lab.conf.tftpl", { apps = local.apps })
 }
 
+# Fixed address, so app URLs and ARTEX's target scope survive rebuilds.
+resource "google_compute_address" "vuln_host" {
+  name         = "${var.name_prefix}-vuln-host"
+  region       = var.region
+  subnetwork   = google_compute_subnetwork.subnet["targets"].id
+  address_type = "INTERNAL"
+  address      = cidrhost(local.subnets.targets.cidr, 10)
+}
+
 resource "google_compute_instance" "vuln_host" {
   name         = "${var.name_prefix}-vuln-host"
   machine_type = var.vuln_host_machine_type
@@ -90,7 +113,7 @@ resource "google_compute_instance" "vuln_host" {
 
   boot_disk {
     initialize_params {
-      image = data.google_compute_image.ubuntu.self_link
+      image = var.use_vuln_host_image ? data.google_compute_image.vuln_host[0].self_link : data.google_compute_image.ubuntu.self_link
       size  = 40
       type  = "pd-balanced"
     }
@@ -98,6 +121,7 @@ resource "google_compute_instance" "vuln_host" {
 
   network_interface {
     subnetwork = google_compute_subnetwork.subnet["targets"].id
+    network_ip = google_compute_address.vuln_host.address
     # No public IP. Reachable only over the tailnet (and IAP for SSH).
   }
 
@@ -112,9 +136,18 @@ resource "google_compute_instance" "vuln_host" {
   metadata = {
     enable-oslogin         = "TRUE"
     block-project-ssh-keys = "TRUE"
+    # As a metadata key (not metadata_startup_script) so a script change
+    # updates the VM in place instead of replacing it. It runs on next boot.
+    startup-script = local.vuln_host_script
   }
 
-  metadata_startup_script = templatefile("${path.module}/scripts/vuln-host.sh.tftpl", {
+  allow_stopping_for_update = true
+
+  depends_on = [google_compute_router_nat.nat]
+}
+
+locals {
+  vuln_host_script = templatefile("${path.module}/scripts/vuln-host.sh.tftpl", {
     compose               = local.compose
     nginx_conf            = local.nginx_conf
     enable_crapi          = var.enable_crapi
@@ -124,10 +157,6 @@ resource "google_compute_instance" "vuln_host" {
     agent_group           = var.wazuh_agent_group
     registration_password = var.wazuh_registration_password
   })
-
-  allow_stopping_for_update = true
-
-  depends_on = [google_compute_router_nat.nat]
 }
 
 output "vuln_host_internal_ip" {
@@ -139,4 +168,10 @@ output "app_urls" {
   value = { for name, a in local.apps : name =>
     "http://${google_compute_instance.vuln_host.network_interface[0].network_ip}:${a.public}"
   }
+}
+
+# Packer runs this same script to bake the image (make image-vuln-host).
+output "vuln_host_script" {
+  value     = local.vuln_host_script
+  sensitive = true
 }

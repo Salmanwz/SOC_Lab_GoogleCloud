@@ -54,3 +54,8 @@ terraform.rc
 *.pem
 *_key
 *_key.pub
+
+# Packer: build cache, rendered scripts, and the baked Wazuh agent key
+packer_cache/
+packer/.build/
+packer/secrets/

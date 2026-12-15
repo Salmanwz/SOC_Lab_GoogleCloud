@@ -85,6 +85,21 @@ resource "google_compute_route" "to_wazuh" {
   tags                   = [local.tag_target]
 }
 
+# Replies to you. When you open an app from your Mac, the router keeps your
+# tailnet address as the source, so vuln-host answers 100.x.y.z and needs this
+# route back through the router. New connections from targets into the tailnet
+# are still blocked: the egress firewall only opens Wazuh's two ports, and the
+# Tailscale policy only grants tag:soc-gcp those ports.
+resource "google_compute_route" "tailnet_replies" {
+  name                   = "${var.name_prefix}-tailnet-replies"
+  network                = google_compute_network.vpc.id
+  dest_range             = local.tailnet_cidr
+  next_hop_instance      = google_compute_instance.ts_router.self_link
+  next_hop_instance_zone = var.zone
+  priority               = 100
+  tags                   = [local.tag_target]
+}
+
 # ---------- Firewall: ingress ----------
 # GCP denies all ingress by default; these are the only openings.
 
@@ -171,6 +186,22 @@ resource "google_compute_firewall" "allow_targets_to_wazuh" {
   allow {
     protocol = "tcp"
     ports    = local.wazuh_ports
+  }
+}
+
+# Packer's temporary build VM (in ops, tagged packer-build) downloads packages
+# and images. Nothing else carries the tag, and the VM exists only during a build.
+resource "google_compute_firewall" "allow_build_egress" {
+  name               = "${var.name_prefix}-allow-build-egress"
+  network            = google_compute_network.vpc.id
+  direction          = "EGRESS"
+  priority           = 1000
+  destination_ranges = ["0.0.0.0/0"]
+  target_tags        = ["packer-build"]
+
+  allow {
+    protocol = "tcp"
+    ports    = ["80", "443"]
   }
 }
 
