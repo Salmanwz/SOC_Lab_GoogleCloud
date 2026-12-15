@@ -6,9 +6,9 @@ region      = "us-central1" # keep us-central1/us-west1/us-east1 for the free e2
 zone        = "us-central1-a"
 name_prefix = "soc-lab"
 
-# Homelab Wazuh (fill in once the Wazuh VM has joined the tailnet)
-wazuh_manager_address = "" # its 100.x.y.z tailnet address
-wazuh_version         = "" # manager's major.minor, e.g. "4.12"
+# Homelab Wazuh (reached through the home Tailscale gateway)
+wazuh_manager_address = "192.168.1.155" # LAN address; the home gateway advertises it as a /32
+wazuh_version         = "" # manager's exact version, e.g. "4.14.8"
 wazuh_agent_group     = "" # e.g. "gcp-targets"; create it on the manager first
 
 # Apps

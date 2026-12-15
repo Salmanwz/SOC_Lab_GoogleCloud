@@ -6,7 +6,8 @@ locals {
     artex   = { cidr = "10.10.40.0/24" } # ARTEX attacker (later phase): no route home
   }
 
-  tailnet_cidr = "100.64.0.0/10"  # Tailscale's address range; the homelab Wazuh has an address in it
+  tailnet_cidr = "100.64.0.0/10" # Tailscale's address range (your Mac when you reach the apps)
+  wazuh_cidr   = "${var.wazuh_manager_address}/32"
   wazuh_ports  = ["1514", "1515"] # agent events, agent enrollment
   iap_cidr     = "35.235.240.0/20"
 
@@ -70,13 +71,14 @@ resource "google_compute_router_nat" "nat" {
 }
 
 # ---------- Route home ----------
-# Only VMs tagged lab-target get a route to the tailnet, via the router. ARTEX
-# (and anything untagged) has no route home at all.
+# One route, to the Wazuh manager's LAN address only, via the router and then
+# the home Tailscale gateway. Only VMs tagged lab-target get it; ARTEX (and
+# anything untagged) has no route home at all.
 
-resource "google_compute_route" "to_tailnet" {
-  name                   = "${var.name_prefix}-to-tailnet"
+resource "google_compute_route" "to_wazuh" {
+  name                   = "${var.name_prefix}-to-wazuh"
   network                = google_compute_network.vpc.id
-  dest_range             = local.tailnet_cidr
+  dest_range             = local.wazuh_cidr
   next_hop_instance      = google_compute_instance.ts_router.self_link
   next_hop_instance_zone = var.zone
   priority               = 100
@@ -99,7 +101,7 @@ resource "google_compute_firewall" "allow_iap_ssh" {
   }
 }
 
-# Agent traffic arrives at the router on its way to the tailnet.
+# Agent traffic arrives at the router on its way home.
 resource "google_compute_firewall" "allow_targets_to_router" {
   name          = "${var.name_prefix}-allow-targets-to-router"
   network       = google_compute_network.vpc.id
@@ -163,7 +165,7 @@ resource "google_compute_firewall" "allow_targets_to_wazuh" {
   network            = google_compute_network.vpc.id
   direction          = "EGRESS"
   priority           = 1000
-  destination_ranges = [local.tailnet_cidr]
+  destination_ranges = [local.wazuh_cidr]
   target_tags        = [local.tag_target]
 
   allow {

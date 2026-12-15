@@ -55,10 +55,11 @@ if [ -n "$MANAGER" ] && [ ! -f /var/ossec/etc/ossec.conf ]; then
   echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" \
     >/etc/apt/sources.list.d/wazuh.list
   apt-get -o DPkg::Lock::Timeout=180 update -y
-  # Pin to the manager's line: a manager rejects agents newer than itself.
-  AGENT_VER=$(apt-cache madison wazuh-agent | awk '{print $3}' | grep "^${wazuh_version}\." | head -1 || true)
+  # Pin to the manager's exact version: a manager rejects agents newer than
+  # itself, and the repo carries later patch releases.
+  AGENT_VER=$(apt-cache madison wazuh-agent | awk '{print $3}' | grep "^${wazuh_version}-" | head -1 || true)
   if [ -z "$AGENT_VER" ]; then
-    echo "No wazuh-agent ${wazuh_version}.x in the repo; set wazuh_version to the manager's major.minor." >&2
+    echo "No wazuh-agent ${wazuh_version} in the repo; set wazuh_version to the manager's exact version." >&2
     exit 1
   fi
   export WAZUH_MANAGER="$MANAGER" WAZUH_AGENT_NAME="$(hostname)"

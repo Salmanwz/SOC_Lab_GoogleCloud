@@ -1,13 +1,21 @@
 variable "wazuh_manager_address" {
-  description = "Homelab Wazuh manager's Tailscale address (100.x.y.z). Empty = vuln-host runs with no agent."
+  description = "Homelab Wazuh manager's LAN address. GCP reaches it through the home Tailscale gateway, which must advertise it as a /32 route."
   type        = string
-  default     = ""
+
+  validation {
+    condition     = can(cidrhost("${var.wazuh_manager_address}/32", 0))
+    error_message = "wazuh_manager_address must be an IPv4 address, e.g. 192.168.1.155."
+  }
 }
 
 variable "wazuh_version" {
-  description = "Homelab manager's Wazuh major.minor, e.g. 4.12. The agent is pinned to it: a manager rejects agents newer than itself."
+  description = "Homelab manager's exact Wazuh version, e.g. 4.14.8. The agent is pinned to it: a manager rejects agents newer than itself."
   type        = string
-  default     = ""
+
+  validation {
+    condition     = can(regex("^\\d+\\.\\d+\\.\\d+$", var.wazuh_version))
+    error_message = "wazuh_version must be the manager's exact version, e.g. 4.14.8."
+  }
 }
 
 variable "wazuh_agent_group" {

@@ -10,9 +10,9 @@ The GCP half of an agentic SOC lab. Wazuh runs in the homelab; this repo builds 
 
 ## First build
 
-1. Set up Tailscale on the Wazuh VM and add the policy: `docs/tailscale-acl.md`.
+1. Have the home Tailscale LXC advertise Wazuh (`192.168.1.155/32`) and add the policy: `docs/tailscale-acl.md`.
 2. `cp .env.example .env` and add `TS_AUTHKEY`.
-3. `cp lab/terraform.tfvars.example lab/terraform.tfvars` and fill in the Wazuh address and version.
+3. `cp lab/terraform.tfvars.example lab/terraform.tfvars` and fill in the Wazuh version (the address is already `192.168.1.155`).
 4. `make init && make plan && make apply`.
 5. Check the agent shows up in Wazuh, then set `targets_setup_egress = false` and `make apply` again to take the targets offline.
 

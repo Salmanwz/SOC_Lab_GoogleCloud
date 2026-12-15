@@ -15,14 +15,21 @@ if ! command -v tailscale >/dev/null; then
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
 
-# Advertise only the targets subnet. --snat-subnet-routes=false keeps each
-# agent's real 10.10.20.x source address, so Wazuh sees which host is which;
-# the Wazuh node needs --accept-routes to send replies back.
+# Advertise only the targets subnet. --snat-subnet-routes=false keeps your
+# Mac's tailnet address as the source when you reach the apps.
+# --accept-routes learns the Wazuh /32 that the home gateway advertises.
 tailscale up \
   --authkey="${ts_authkey}" \
   --advertise-routes="${advertise_routes}" \
   --advertise-tags="${ts_tag}" \
   --snat-subnet-routes=false \
+  --accept-routes \
   --hostname="${hostname}" \
   --ssh \
   --accept-dns=false
+
+# Agent traffic leaves as this router's own tailnet address, so the home
+# gateway sees one known node and replies without needing a route back to
+# the targets subnet. The ACL grants that node Wazuh on 1514/1515 only.
+iptables -t nat -C POSTROUTING -s "${advertise_routes}" -o tailscale0 -j MASQUERADE 2>/dev/null \
+  || iptables -t nat -A POSTROUTING -s "${advertise_routes}" -o tailscale0 -j MASQUERADE
