@@ -1,0 +1,22 @@
+# gitleaks config: the default rules plus secrets specific to this lab.
+# CI: .github/workflows/secret-scan.yml. Locally: gitleaks git --config .gitleaks.toml .
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "tailscale-key"
+description = "Tailscale auth key, OAuth client secret or API key"
+regex = '''tskey-(auth|client|api)-[A-Za-z0-9]+-[A-Za-z0-9]+'''
+keywords = ["tskey-"]
+
+[[rules]]
+id = "wazuh-agent-key"
+description = "Wazuh agent client.keys entry (id name ip key)"
+regex = '''\b\d{3,} \S+ (any|\d{1,3}(?:\.\d{1,3}){3}) [0-9a-f]{64}\b'''
+
+[[rules]]
+id = "tailscale-node-state"
+description = "tailscaled.state (node and machine keys)"
+regex = '''"_machinekey"\s*:'''
+keywords = ["_machinekey"]

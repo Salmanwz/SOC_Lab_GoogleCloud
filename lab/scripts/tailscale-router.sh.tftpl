@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Runs on every boot. Installs Tailscale once; later boots reuse the saved node state.
+# Runs on every boot. On the Packer image Tailscale is installed and already
+# logged in as this node (baked state), so this only checks it's up and
+# re-applies forwarding and NAT. On plain Ubuntu it installs and joins with
+# the auth key.
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
@@ -14,15 +17,38 @@ if ! command -v tailscale >/dev/null; then
   apt-get -o DPkg::Lock::Timeout=180 install -y curl
   curl -fsSL https://tailscale.com/install.sh | sh
 fi
+systemctl enable --now tailscaled
 
-# Advertise only the targets subnet. --snat-subnet-routes=false keeps each
-# agent's real 10.10.20.x source address, so Wazuh sees which host is which;
-# the Wazuh node needs --accept-routes to send replies back.
-tailscale up \
-  --authkey="${ts_authkey}" \
-  --advertise-routes="${advertise_routes}" \
-  --advertise-tags="${ts_tag}" \
-  --snat-subnet-routes=false \
-  --hostname="${hostname}" \
-  --ssh \
-  --accept-dns=false
+# Wait for tailscaled to settle: Running (baked identity) or NeedsLogin (fresh).
+STATE=NoState
+for _ in $(seq 1 60); do
+  STATE=$(tailscale status --json 2>/dev/null | python3 -c 'import sys,json; print(json.load(sys.stdin).get("BackendState",""))' 2>/dev/null || echo NoState)
+  case "$STATE" in Running|NeedsLogin|Stopped) break ;; esac
+  sleep 2
+done
+echo "tailscaled: $STATE"
+
+if [ "$STATE" != "Running" ]; then
+  if [ -z "${ts_authkey}" ]; then
+    echo "Tailscale is not logged in and no ts_authkey was given." >&2
+    exit 1
+  fi
+  # Advertise only the targets subnet. --snat-subnet-routes=false keeps your
+  # Mac's tailnet address as the source when you reach the apps.
+  # --accept-routes learns the Wazuh /32 that the home gateway advertises.
+  tailscale up \
+    --authkey="${ts_authkey}" \
+    --advertise-routes="${advertise_routes}" \
+    --advertise-tags="${ts_tag}" \
+    --snat-subnet-routes=false \
+    --accept-routes \
+    --hostname="${hostname}" \
+    --ssh \
+    --accept-dns=false
+fi
+
+# Agent traffic leaves as this router's own tailnet address, so the home
+# gateway sees one known node and replies without needing a route back to
+# the targets subnet. The ACL grants that node Wazuh on 1514/1515 only.
+iptables -t nat -C POSTROUTING -s "${advertise_routes}" -o tailscale0 -j MASQUERADE 2>/dev/null \
+  || iptables -t nat -A POSTROUTING -s "${advertise_routes}" -o tailscale0 -j MASQUERADE
