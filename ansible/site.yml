@@ -1,18 +1,8 @@
 ---
-- name: Ship DVWA web logs into Wazuh
-  hosts: web_targets
-  become: true
-  roles:
-    - wazuh_agent_weblogs
-
-- name: Deploy custom detection rules on the manager
+# The homelab Wazuh manager is the only host Ansible manages. GCP hosts
+# configure themselves at boot (lab/scripts/*.tftpl).
+- name: Deploy custom detection rules to the homelab Wazuh manager
   hosts: wazuh_manager
   become: true
   roles:
     - wazuh_manager_rules
-
-- name: Configure the edge router (nftables — publish DVWA)
-  hosts: edge
-  become: true
-  roles:
-    - edge_nftables

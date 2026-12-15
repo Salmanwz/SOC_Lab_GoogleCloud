@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Runs on every boot (each `make up` included). First boot installs
+# everything; later boots re-apply the config and bring the apps back up.
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+LAB=/opt/vuln-lab
+mkdir -p "$LAB"
+
+if [ ! -f "$LAB/.provisioned" ]; then
+  apt-get -o DPkg::Lock::Timeout=180 update -y
+  apt-get -o DPkg::Lock::Timeout=180 install -y ca-certificates curl gnupg unzip nginx docker.io docker-compose-v2
+fi
+systemctl enable --now docker
+
+# Containers must never reach the GCE metadata server: these apps have SSRF
+# bugs on purpose. DNS is the exception (169.254.169.254 is also the resolver).
+# Rules go in at the top, so add DROP first and the DNS ACCEPTs above it.
+iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null \
+  || iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
+for proto in udp tcp; do
+  iptables -C DOCKER-USER -d 169.254.169.254 -p "$proto" --dport 53 -j ACCEPT 2>/dev/null \
+    || iptables -I DOCKER-USER -d 169.254.169.254 -p "$proto" --dport 53 -j ACCEPT
+done
+
+# --- Apps ---
+cat >"$LAB/compose.yaml" <<'COMPOSE'
+${compose}
+COMPOSE
+docker compose -f "$LAB/compose.yaml" up -d --remove-orphans
+
+if [ "${enable_crapi}" = "true" ]; then
+  if [ ! -d "$LAB/crapi" ]; then
+    rm -rf /tmp/crapi-src && mkdir -p /tmp/crapi-src
+    curl -fsSL -o /tmp/crapi.zip "https://github.com/OWASP/crAPI/archive/refs/${crapi_ref}.zip"
+    unzip -q /tmp/crapi.zip -d /tmp/crapi-src
+    mv /tmp/crapi-src/crAPI-* "$LAB/crapi"
+  fi
+  # crAPI binds to LISTEN_IP (127.0.0.1 by default); nginx fronts it.
+  (cd "$LAB/crapi/deploy/docker" && LISTEN_IP=127.0.0.1 docker compose -f docker-compose.yml --compatibility up -d)
+fi
+
+# --- nginx front door ---
+rm -f /etc/nginx/sites-enabled/default
+cat >/etc/nginx/conf.d/vuln-lab.conf <<'NGINX'
+${nginx_conf}
+NGINX
+nginx -t
+systemctl enable nginx
+systemctl reload-or-restart nginx
+
+# --- Wazuh agent, enrolling to the homelab manager over the tailnet ---
+MANAGER="${manager}"
+if [ -n "$MANAGER" ] && [ ! -f /var/ossec/etc/ossec.conf ]; then
+  curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH | gpg --dearmor -o /usr/share/keyrings/wazuh.gpg
+  echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" \
+    >/etc/apt/sources.list.d/wazuh.list
+  apt-get -o DPkg::Lock::Timeout=180 update -y
+  # Pin to the manager's line: a manager rejects agents newer than itself.
+  AGENT_VER=$(apt-cache madison wazuh-agent | awk '{print $3}' | grep "^${wazuh_version}\." | head -1 || true)
+  if [ -z "$AGENT_VER" ]; then
+    echo "No wazuh-agent ${wazuh_version}.x in the repo; set wazuh_version to the manager's major.minor." >&2
+    exit 1
+  fi
+  export WAZUH_MANAGER="$MANAGER" WAZUH_AGENT_NAME="$(hostname)"
+  [ -n "${agent_group}" ] && export WAZUH_AGENT_GROUP="${agent_group}"
+  [ -n "${registration_password}" ] && export WAZUH_REGISTRATION_PASSWORD="${registration_password}"
+  apt-get -o DPkg::Lock::Timeout=180 install -y "wazuh-agent=$AGENT_VER"
+  apt-mark hold wazuh-agent
+
+  # A second <ossec_config> block is valid; Wazuh merges them.
+  cat >>/var/ossec/etc/ossec.conf <<'OSSEC'
+
+<ossec_config>
+  <localfile>
+    <log_format>apache</log_format>
+    <location>/var/log/nginx/*.access.log</location>
+  </localfile>
+  <localfile>
+    <log_format>syslog</log_format>
+    <location>/var/log/nginx/error.log</location>
+  </localfile>
+</ossec_config>
+OSSEC
+  systemctl daemon-reload
+  systemctl enable --now wazuh-agent
+fi
+
+touch "$LAB/.provisioned"

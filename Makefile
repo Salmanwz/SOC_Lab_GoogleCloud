@@ -1,24 +1,41 @@
-.PHONY: init plan apply destroy fmt validate
+.PHONY: init plan apply destroy fmt validate up down status
 
-# Load .env (if present) and map secrets to their TF_VAR_ names, so targets
-# pick them up automatically — no manual `export` each shell session.
-# `.env` uses TS_AUTHKEY; Terraform wants TF_VAR_ts_authkey.
-LOAD_ENV = set -a; [ -f .env ] && . ./.env; set +a; [ -n "$$TS_AUTHKEY" ] && export TF_VAR_ts_authkey="$$TS_AUTHKEY";
+# Load .env (if present) and map secrets to their TF_VAR_ names.
+LOAD_ENV = set -a; [ -f .env ] && . ./.env; set +a; \
+  [ -n "$$TS_AUTHKEY" ] && export TF_VAR_ts_authkey="$$TS_AUTHKEY"; \
+  [ -n "$$WAZUH_REGISTRATION_PASSWORD" ] && export TF_VAR_wazuh_registration_password="$$WAZUH_REGISTRATION_PASSWORD";
 
-init:        ## Initialise providers + remote state
-	tofu init
+PROJECT ?= soc-lab-v1
+ZONE    ?= us-central1-a
+# On-demand VMs. The Tailscale router is not in this list: it stays on (free tier).
+LAB_VMS ?= soc-lab-vuln-host
 
-plan:        ## Preview changes
-	@$(LOAD_ENV) tofu plan
+# --- Build / tear down (OpenTofu, lab/) ---
+init:     ## Initialise providers + remote state
+	tofu -chdir=lab init
 
-apply:       ## Apply changes
-	@$(LOAD_ENV) tofu apply
+plan:     ## Preview changes
+	@$(LOAD_ENV) tofu -chdir=lab plan
 
-destroy:     ## Tear everything down
-	@$(LOAD_ENV) tofu destroy
+apply:    ## Build or change the lab
+	@$(LOAD_ENV) tofu -chdir=lab apply
 
-fmt:         ## Format all .tf files
+destroy:  ## Remove everything
+	@$(LOAD_ENV) tofu -chdir=lab destroy
+
+fmt:      ## Format .tf files
 	tofu fmt -recursive
 
-validate:    ## Validate configuration
-	tofu validate
+validate: ## Validate lab/
+	tofu -chdir=lab validate
+
+# --- Day to day: start and stop the lab VMs (disks and agent keys are kept) ---
+up:       ## Start the lab VMs
+	gcloud compute instances start $(LAB_VMS) --project $(PROJECT) --zone $(ZONE)
+
+down:     ## Stop the lab VMs
+	gcloud compute instances stop $(LAB_VMS) --project $(PROJECT) --zone $(ZONE)
+
+status:   ## Show lab VM state
+	gcloud compute instances list --project $(PROJECT) --filter="name~^soc-lab-" \
+	  --format="table(name,status,networkInterfaces[0].networkIP)"
