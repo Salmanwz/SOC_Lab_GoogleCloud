@@ -1,5 +1,5 @@
 ---
-- name: Deploy custom web-attack rules
+- name: Deploy custom detection rules (web attacks + Cowrie)
   ansible.builtin.copy:
     src: local_rules.xml
     dest: /var/ossec/etc/rules/local_rules.xml

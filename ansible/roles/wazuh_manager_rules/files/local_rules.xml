@@ -4,9 +4,53 @@
   <rule id="100100" level="10">
     <if_group>web</if_group>
     <url type="pcre2">(?i)(union\s+select|information_schema|\.\./|/etc/passwd|&lt;script)</url>
-    <description>Possible web attack (SQLi/LFI/XSS) against DVWA</description>
+    <description>Possible web attack (SQLi/LFI/XSS) against a lab web app</description>
     <mitre>
       <id>T1190</id>
+    </mitre>
+  </rule>
+</group>
+
+<!-- Cowrie (SSH/Telnet honeypot) — cowrie.json, one JSON object per line.
+     No bundled Wazuh ruleset for Cowrie, so this is hand-written against
+     Cowrie's documented eventid values. IMPORTANT: the $(field) references
+     below are best-effort — verify actual field naming for JSON-decoded
+     events with `wazuh-logtest` against real Cowrie output before relying
+     on them (sample lines: Rogue-AI data/raw/honeypot/*.tgz). -->
+<group name="local,honeypot,cowrie,">
+  <rule id="100200" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="eventid">cowrie.session.connect</field>
+    <description>Cowrie: new honeypot session from $(src_ip)</description>
+    <mitre>
+      <id>T1595</id>
+    </mitre>
+  </rule>
+
+  <rule id="100201" level="5">
+    <decoded_as>json</decoded_as>
+    <field name="eventid">cowrie.login.failed</field>
+    <description>Cowrie: failed login attempt ($(username)/$(password)) from $(src_ip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <rule id="100202" level="8">
+    <decoded_as>json</decoded_as>
+    <field name="eventid">cowrie.login.success</field>
+    <description>Cowrie: attacker "succeeded" logging in ($(username)/$(password)) from $(src_ip)</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <rule id="100203" level="10">
+    <decoded_as>json</decoded_as>
+    <field name="eventid">cowrie.command.input</field>
+    <description>Cowrie: command typed in the fake shell by $(src_ip): $(input)</description>
+    <mitre>
+      <id>T1059</id>
     </mitre>
   </rule>
 </group>
