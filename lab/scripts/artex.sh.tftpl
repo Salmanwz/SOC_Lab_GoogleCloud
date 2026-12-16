@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Runs on every boot. The Packer image already has Docker, ARTEX's compose
+# files and every image pulled; this writes the secrets and starts ARTEX.
+set -euo pipefail
+A=/opt/artex
+
+systemctl enable --now docker
+
+# Containers (ARTEX's panel, runner, task workers) must never reach the
+# metadata server, DNS included: they resolve through Docker's embedded DNS.
+iptables -C DOCKER-USER -d 169.254.169.254 -j DROP 2>/dev/null \
+  || iptables -I DOCKER-USER -d 169.254.169.254 -j DROP
+
+install -m 600 /dev/null "$A/.env"
+cat >"$A/.env" <<'ENV'
+${env}
+ENV
+
+# Lab overrides: every service runs the verified image by digest and never
+# pulls (so a moved tag can't swap it), and DNS enrichment is off (ARTEX's
+# compose file doesn't pass ARTEX_DNS_RESOLVERS through .env).
+cat >"$A/docker-compose.lab.yml" <<'LAB'
+services:
+  artex:
+    image: ${image_artex}
+    pull_policy: never
+    environment:
+      ARTEX_DNS_RESOLVERS: "off"
+  artex-runner:
+    image: ${image_runner}
+    pull_policy: never
+  postgres:
+    image: ${image_postgres}
+    pull_policy: never
+LAB
+
+cd "$A"
+docker compose -f docker-compose.ghcr.yml -f docker-compose.lab.yml up -d

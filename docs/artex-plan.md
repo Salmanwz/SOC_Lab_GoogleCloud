@@ -1,5 +1,7 @@
 # GCP phase 2: ARTEX
 
+**Status (2026-12-15): built.** ARTEX 0.7.2 runs on `soc-lab-artex` (10.10.40.10) behind `soc-lab-egress-proxy` (10.10.10.20), both from Packer images. `make artex-verify` passes all 14 fence checks. Below is the design as built; the open decisions at the end were settled with defaults: v0.7.2, DeepSeek via OpenRouter, e2-standard-2, separate proxy VM.
+
 ARTEX (github.com/BaaRai/ARTEX) is an AI agent framework that runs offensive tasks with an LLM. In this lab it attacks vuln-host, and Wazuh on vuln-host shows what was detected. ARTEX itself never gets a path home.
 
 ## What gets built
@@ -68,3 +70,24 @@ About $0.07/hour for artex-1 plus about $0.01/hour for the proxy, on top of vuln
 - **Model:** previously DeepSeek via OpenRouter. Keep it, or compare several (the Rogue-AI harness was built to be model-agnostic)?
 - **Parallel tasks:** e2-standard-2 fits one or two workers; e2-standard-4 if you want more.
 - **Proxy placement:** a separate e2-micro (planned here, about $6/month only if left running) or Squid on the Tailscale router. The router option saves a VM but puts ARTEX's only exit on the box that also connects to home, so I'd keep them apart.
+
+## Image supply chain
+
+Backdoored ARTEX images have circulated on Docker Hub under other names (reported: `tomicdd/artex`, `congdonglinux/artex`). This lab only uses BaaRai's own registry, `ghcr.io/baarai/`, and pins every image by digest in `packer/artex-<version>.digests`.
+
+For 0.7.2 (checked 2026-12-15):
+
+- Each image's BuildKit SLSA provenance says it was built on a GitHub-hosted runner by `BaaRai/ARTEX`'s `release.yml`, run 49337922123, from the protected tag `v0.7.2` at commit `1418228fc374`. The GitHub API confirms the account and repo IDs in it, and that the run is that workflow on that tag, finished successfully.
+- The provenance subject is the exact amd64 image the tag serves.
+- The images baked into `soc-lab-artex-0-7-2-20261215-201440` have exactly those digests, and nothing else is on the image. Postgres is the digest ARTEX's own compose file pins.
+
+ARTEX signs its release zips with Sigstore but not its container images. The provenance above is unsigned, so the check rests on only BaaRai being able to push to `ghcr.io/baarai/`, cross-checked against GitHub's own records.
+
+Enforcement: `make image-artex` pulls only the pinned digests and fails if the tag's commit differs. artex-1 runs every container by digest with `pull_policy: never`, and hands the runner digest references for task workers.
+
+**Re-check any time:** `make verify-artex-images` (26 checks for 0.7.2, all passing). `make image-artex` runs it first and stops on any failure.
+
+**New ARTEX release:** write `packer/artex-<version>.digests` with the release's commit and index digests, bump `artex_version` and `ARTEX_VERSION`, and run `make verify-artex-images` before baking.
+
+**If an image were malicious anyway**, it would hold root on artex-1 (the runner has the Docker socket) and could read the instance metadata (LLM key, Postgres password, runner token). It still couldn't reach home, the tailnet, the router or the internet: no route, no NAT, deny-all egress. Its remaining ways out are vuln-host's app ports, the three LLM API domains through Squid (an attacker's own API key would work there), and DNS queries through the metadata server's resolver from the VM itself. Keep a spend limit on the OpenRouter key.
+

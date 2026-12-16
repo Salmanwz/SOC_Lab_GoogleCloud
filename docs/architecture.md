@@ -7,6 +7,6 @@ The current design is `lab-architecture.html` in this folder (open it in a brows
 - **GCP (this repo):** VPC `10.10.0.0/16`, started on demand.
   - `ops` 10.10.10.0/24: Tailscale subnet router, advertises only `targets`. Built from a Packer image carrying its tailnet identity.
   - `targets` 10.10.20.0/24: `vuln-host` at 10.10.20.10, from a Packer image carrying its Wazuh agent key; the only VM with a route home, and only to `192.168.1.155` on 1514/1515. No internet.
-  - `artex` 10.10.40.0/24: ARTEX attacker (later phase), no route home, internet only through a Squid allowlist.
+  - `artex` 10.10.40.0/24: ARTEX 0.7.2 at 10.10.40.10, no route home, no NAT; reaches only vuln-host's app ports and the Squid allowlist proxy (10.10.10.20, in `ops`).
 
-Built so far: network, router, vuln-host, both as images (teardown to ready in ~3.5 min). Next GCP phase: ARTEX and the Squid proxy (`artex-plan.md`).
+Built so far: network, router, vuln-host, both as images (teardown to ready in ~3.5 min). ARTEX and its proxy (phase 2) are built too, also from images (`artex-plan.md`).

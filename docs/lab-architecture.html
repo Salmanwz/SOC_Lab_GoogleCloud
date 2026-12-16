@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Agentic SOC lab architecture</title>
-<meta name="claude:search" content="Architecture diagram of a security lab spread across a home Proxmox server, a Windows laptop running VirtualBox and an on-demand Google Cloud VPC. It shows how vulnerable web apps, an AI attack agent and Atomic Red Team machines send telemetry to one Wazuh SIEM over a Tailscale VPN, and which network paths are allowed or blocked. Also called a network diagram, lab topology or purple-team lab design.">
+<meta name="claude:search" content="Architecture diagram of a security lab spread across a home Proxmox server, a Windows laptop running VirtualBox and an on-demand Google Cloud VPC built from machine images. It shows how vulnerable web apps, an AI attack agent behind an allowlist proxy and Atomic Red Team machines send telemetry to one Wazuh SIEM over a Tailscale VPN and a home gateway, and which network paths are allowed or blocked. Also called a network diagram, lab topology or purple-team lab design.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@800&family=Red+Hat+Text:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -47,11 +47,11 @@ li{margin-bottom:8px}
 <section class="band">
 <div class="wrap">
 <h1>One Wazuh at home; every lab reports in, nothing reaches back</h1>
-<p class="lede">Wazuh and the NAS stay in the homelab. Atomic Red Team machines run on the Legion behind their own firewall. The vulnerable apps and ARTEX run in GCP only when you start them and send telemetry home over Tailscale on two ports.</p>
+<p class="lede">Wazuh and the NAS stay in the homelab. The GCP lab (vulnerable apps, ARTEX and its proxy) is built from Packer images on demand and sends telemetry home over Tailscale on two ports. Atomic Red Team machines on the Legion are the next phase.</p>
 
 <div class="scroll">
 <figure>
-<svg viewBox="0 0 1240 770" role="img" aria-label="Three sites. Homelab: Wazuh VM and NAS. Legion laptop: OPNsense gateway in front of a domain controller, a Windows 11 client and an Ubuntu target. GCP VPC: an ops subnet with a Tailscale router and a Squid egress proxy, a targets subnet with the vulnerable app host, and an artex subnet with the ARTEX attacker. Telemetry flows to Wazuh on ports 1514 and 1515 only; ARTEX attacks the targets and reaches the internet only through Squid, with no route home." font-family="Red Hat Text, system-ui, sans-serif" font-size="13">
+<svg viewBox="0 0 1240 780" role="img" aria-label="Three sites. Homelab: Wazuh 4.14.8 in Docker at 192.168.1.155, a NAS, and a Tailscale LXC gateway that advertises only Wazuh's address. GCP VPC, built on demand from images: a Tailscale router and a Squid egress proxy in ops, vuln-host at 10.10.20.10 in targets, and ARTEX at 10.10.40.10 in artex. vuln-host telemetry reaches Wazuh on ports 1514 and 1515 through the router, the tailnet and the home gateway. ARTEX attacks vuln-host's app ports and reaches the internet only through the proxy, with no route home. The Legion laptop with Atomic Red Team VMs is planned." font-family="Red Hat Text, system-ui, sans-serif" font-size="13">
 <defs>
 <marker id="at" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0d7f86"/></marker>
 <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d23a22"/></marker>
@@ -59,149 +59,150 @@ li{margin-bottom:8px}
 </defs>
 
 <!-- ===== Homelab ===== -->
-<rect x="20" y="40" width="420" height="400" rx="10" fill="none" stroke="#8a93a8" stroke-width="2"/>
+<rect x="20" y="40" width="420" height="370" rx="10" fill="none" stroke="#8a93a8" stroke-width="2"/>
 <text x="36" y="68" font-size="16" font-weight="600" fill="#14161f">Homelab · Proxmox · 192.168.1.0/24</text>
 
-<rect x="40" y="90" width="380" height="140" rx="8" fill="#f4f6fb" stroke="#c27c00" stroke-width="2.5"/>
-<text x="58" y="118" font-size="16" font-weight="600" fill="#c27c00">Wazuh VM</text>
-<text x="58" y="142" fill="#14161f">manager · indexer · dashboard</text>
-<text x="58" y="164" fill="#14161f">192.168.1.155 · via home Tailscale LXC</text>
-<text x="58" y="186" fill="#5a6072">rules 100100 (web) · 100200–100203 (Cowrie)</text>
-<text x="58" y="208" fill="#5a6072">API :55000 stays on the LAN only</text>
+<rect x="40" y="86" width="380" height="124" rx="8" fill="#f4f6fb" stroke="#c27c00" stroke-width="2.5"/>
+<text x="58" y="112" font-size="16" font-weight="600" fill="#c27c00">Wazuh 4.14.8 · single-node Docker</text>
+<text x="58" y="136" fill="#14161f">192.168.1.155 · manager · indexer · dashboard</text>
+<text x="58" y="158" fill="#5a6072">agent ports 1514/1515 published on the host</text>
+<text x="58" y="180" fill="#5a6072">API :55000 and dashboard stay on the LAN</text>
+<text x="58" y="200" fill="#5a6072">rule 100100 still to deploy</text>
 
-<rect x="40" y="330" width="170" height="90" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
-<text x="56" y="358" font-size="15" font-weight="600" fill="#14161f">NAS</text>
-<text x="56" y="380" fill="#5a6072">archives.json</text>
-<text x="56" y="400" fill="#5a6072">indexer snapshots</text>
+<rect x="40" y="232" width="160" height="70" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
+<text x="56" y="258" font-size="15" font-weight="600" fill="#14161f">NAS</text>
+<text x="56" y="280" fill="#5a6072">archives, snapshots</text>
 
-<rect x="225" y="330" width="160" height="90" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
-<text x="241" y="358" font-size="15" font-weight="600" fill="#14161f">Other VMs</text>
-<text x="241" y="380" fill="#5a6072">Proxmox ≈78% of</text>
-<text x="241" y="400" fill="#5a6072">32 GB RAM used</text>
+<rect x="220" y="232" width="160" height="70" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
+<text x="236" y="258" font-size="15" font-weight="600" fill="#14161f">Other VMs</text>
+<text x="236" y="280" fill="#5a6072">≈78% of 32 GB RAM</text>
 
-<line x1="125" y1="230" x2="125" y2="326" stroke="#0d7f86" stroke-width="2" marker-end="url(#at)"/>
-<text x="135" y="276" fill="#0d7f86">archive +</text>
-<text x="135" y="294" fill="#0d7f86">snapshot</text>
+<rect x="40" y="322" width="340" height="70" rx="8" fill="#f4f6fb" stroke="#0d7f86" stroke-width="1.5"/>
+<text x="56" y="348" font-size="15" font-weight="600" fill="#14161f">tailscale-gw (LXC)</text>
+<text x="56" y="370" fill="#5a6072">advertises 192.168.1.155/32 only · SNAT</text>
 
-<!-- ===== Legion ===== -->
-<rect x="20" y="470" width="420" height="280" rx="10" fill="none" stroke="#8a93a8" stroke-width="2"/>
-<text x="36" y="498" font-size="16" font-weight="600" fill="#14161f">Legion · Windows 11 Home · VirtualBox</text>
-
-<rect x="40" y="515" width="380" height="62" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="56" y="540" font-size="15" font-weight="600" fill="#14161f">OPNsense gateway</text>
-<text x="56" y="562" fill="#5a6072">blocks 192.168.1.0/24 except Wazuh · internet for payloads</text>
-
-<rect x="40" y="595" width="380" height="140" rx="8" fill="none" stroke="#5a6072" stroke-width="1" stroke-dasharray="3 4"/>
-<text x="56" y="617" fill="#5a6072">purple-lab internal net · 10.66.0.0/24</text>
-<g>
-<rect x="55" y="630" width="110" height="92" rx="6" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
-<text x="110" y="654" text-anchor="middle" font-weight="600" fill="#14161f">DC01</text>
-<text x="110" y="674" text-anchor="middle" fill="#5a6072">Server 2022</text>
-<text x="110" y="694" text-anchor="middle" fill="#5a6072">Sysmon</text>
-<text x="110" y="712" text-anchor="middle" fill="#0d7f86">agent · ART</text>
-<rect x="175" y="630" width="110" height="92" rx="6" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
-<text x="230" y="654" text-anchor="middle" font-weight="600" fill="#14161f">WS01</text>
-<text x="230" y="674" text-anchor="middle" fill="#5a6072">Windows 11</text>
-<text x="230" y="694" text-anchor="middle" fill="#5a6072">Sysmon</text>
-<text x="230" y="712" text-anchor="middle" fill="#0d7f86">agent · ART</text>
-<rect x="295" y="630" width="110" height="92" rx="6" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
-<text x="350" y="654" text-anchor="middle" font-weight="600" fill="#14161f">LNX01</text>
-<text x="350" y="674" text-anchor="middle" fill="#5a6072">Ubuntu</text>
-<text x="350" y="694" text-anchor="middle" fill="#5a6072">auditd</text>
-<text x="350" y="712" text-anchor="middle" fill="#0d7f86">agent · ART</text>
-</g>
+<line x1="120" y1="210" x2="120" y2="229" stroke="#0d7f86" stroke-width="2" marker-end="url(#at)"/>
+<line x1="210" y1="320" x2="210" y2="214" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
 
 <!-- Legion agents -> Wazuh over LAN -->
-<line x1="405" y1="513" x2="405" y2="234" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
-<text x="397" y="460" text-anchor="end" fill="#0d7f86">agents → 1514/1515 over LAN</text>
+<line x1="405" y1="483" x2="405" y2="214" stroke="#0d7f86" stroke-width="2.5" stroke-dasharray="7 5" marker-end="url(#at)"/>
+<text x="397" y="430" text-anchor="end" fill="#0d7f86">Legion agents → 1514/1515 over LAN</text>
+
+<!-- ===== Legion (planned) ===== -->
+<rect x="20" y="440" width="420" height="320" rx="10" fill="none" stroke="#8a93a8" stroke-width="2"/>
+<text x="36" y="468" font-size="16" font-weight="600" fill="#14161f">Legion · Windows 11 Home · VirtualBox</text>
+<rect x="40" y="485" width="380" height="62" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5" stroke-dasharray="7 5"/>
+<text x="56" y="510" font-size="15" font-weight="600" fill="#14161f">OPNsense gateway</text>
+<text x="56" y="532" fill="#5a6072">blocks 192.168.1.0/24 except Wazuh · internet for payloads</text>
+<rect x="40" y="562" width="380" height="180" rx="8" fill="none" stroke="#5a6072" stroke-width="1" stroke-dasharray="3 4"/>
+<text x="56" y="584" fill="#5a6072">purple-lab · 10.66.0.0/24 · Vagrant, snapshot resets</text>
+<g>
+<rect x="55" y="600" width="110" height="92" rx="6" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
+<text x="110" y="624" text-anchor="middle" font-weight="600" fill="#14161f">DC01</text>
+<text x="110" y="644" text-anchor="middle" fill="#5a6072">Server 2022</text>
+<text x="110" y="664" text-anchor="middle" fill="#5a6072">Sysmon</text>
+<text x="110" y="682" text-anchor="middle" fill="#0d7f86">agent · ART</text>
+<rect x="175" y="600" width="110" height="92" rx="6" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
+<text x="230" y="624" text-anchor="middle" font-weight="600" fill="#14161f">WS01</text>
+<text x="230" y="644" text-anchor="middle" fill="#5a6072">Windows 11</text>
+<text x="230" y="664" text-anchor="middle" fill="#5a6072">Sysmon</text>
+<text x="230" y="682" text-anchor="middle" fill="#0d7f86">agent · ART</text>
+<rect x="295" y="600" width="110" height="92" rx="6" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
+<text x="350" y="624" text-anchor="middle" font-weight="600" fill="#14161f">LNX01</text>
+<text x="350" y="644" text-anchor="middle" fill="#5a6072">Ubuntu</text>
+<text x="350" y="664" text-anchor="middle" fill="#5a6072">auditd</text>
+<text x="350" y="682" text-anchor="middle" fill="#0d7f86">agent · ART</text>
+</g>
+<text x="56" y="722" fill="#5a6072">next phase</text>
 
 <!-- ===== Tailnet ===== -->
-<rect x="460" y="40" width="120" height="400" rx="10" fill="#f4f6fb" stroke="#0d7f86" stroke-width="1.5" stroke-dasharray="7 5"/>
+<rect x="460" y="40" width="120" height="370" rx="10" fill="#f4f6fb" stroke="#0d7f86" stroke-width="1.5" stroke-dasharray="7 5"/>
 <text x="520" y="68" text-anchor="middle" font-size="15" font-weight="600" fill="#0d7f86">Tailscale</text>
 <text x="520" y="88" text-anchor="middle" fill="#5a6072">WireGuard</text>
-<text x="520" y="252" text-anchor="middle" fill="#14161f">ACL</text>
-<text x="520" y="272" text-anchor="middle" fill="#5a6072">gcp targets →</text>
-<text x="520" y="290" text-anchor="middle" fill="#5a6072">wazuh:1514,1515</text>
-<text x="520" y="314" text-anchor="middle" fill="#5a6072">admin → all</text>
-<rect x="476" y="350" width="88" height="62" rx="6" fill="#f4f6fb" stroke="#8a93a8"/>
-<text x="520" y="376" text-anchor="middle" font-weight="600" fill="#14161f">Your Mac</text>
-<text x="520" y="396" text-anchor="middle" fill="#5a6072">admin</text>
+<rect x="476" y="104" width="88" height="50" rx="6" fill="#ffffff" stroke="#8a93a8"/>
+<text x="520" y="126" text-anchor="middle" font-weight="600" fill="#14161f">Your Mac</text>
+<text x="520" y="144" text-anchor="middle" fill="#5a6072">admin</text>
+<text x="512" y="214" text-anchor="middle" fill="#14161f">policy</text>
+<text x="512" y="234" text-anchor="middle" fill="#5a6072">tag:soc-gcp →</text>
+<text x="512" y="252" text-anchor="middle" fill="#5a6072">.155:1514,1515</text>
+<text x="512" y="270" text-anchor="middle" fill="#5a6072">only; tests</text>
+<text x="512" y="288" text-anchor="middle" fill="#5a6072">enforce it</text>
 
-<!-- GCP router -> tailnet -> Wazuh -->
-<line x1="636" y1="165" x2="424" y2="165" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
-<text x="520" y="155" text-anchor="middle" fill="#0d7f86">1514/1515</text>
+<!-- GCP router -> tailnet -> home gateway -->
+<polyline points="636,170 566,170 566,372 384,372" fill="none" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
+<text x="520" y="188" text-anchor="middle" fill="#0d7f86">1514/1515</text>
 
 <!-- Legend -->
 <g font-size="13">
-<text x="460" y="500" font-weight="600" fill="#14161f">Key</text>
-<line x1="460" y1="524" x2="500" y2="524" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
-<text x="510" y="528" fill="#5a6072">telemetry</text>
-<line x1="460" y1="550" x2="500" y2="550" stroke="#d23a22" stroke-width="2.5" marker-end="url(#aa)"/>
-<text x="510" y="554" fill="#5a6072">attack</text>
-<line x1="460" y1="576" x2="500" y2="576" stroke="#5a6072" stroke-width="2" marker-end="url(#ad)"/>
-<text x="510" y="580" fill="#5a6072">egress</text>
-<rect x="460" y="594" width="40" height="22" rx="4" fill="none" stroke="#8a93a8" stroke-width="2"/>
-<text x="510" y="610" fill="#5a6072">exists</text>
-<rect x="460" y="626" width="40" height="22" rx="4" fill="none" stroke="#8a93a8" stroke-width="2" stroke-dasharray="7 5"/>
-<text x="510" y="642" fill="#5a6072">planned</text>
+<text x="460" y="470" font-weight="600" fill="#14161f">Key</text>
+<line x1="460" y1="494" x2="500" y2="494" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
+<text x="510" y="498" fill="#5a6072">telemetry</text>
+<line x1="460" y1="520" x2="500" y2="520" stroke="#d23a22" stroke-width="2.5" marker-end="url(#aa)"/>
+<text x="510" y="524" fill="#5a6072">attack</text>
+<line x1="460" y1="546" x2="500" y2="546" stroke="#5a6072" stroke-width="2" marker-end="url(#ad)"/>
+<text x="510" y="550" fill="#5a6072">egress</text>
+<rect x="460" y="564" width="40" height="22" rx="4" fill="none" stroke="#8a93a8" stroke-width="2"/>
+<text x="510" y="580" fill="#5a6072">built</text>
+<rect x="460" y="596" width="40" height="22" rx="4" fill="none" stroke="#8a93a8" stroke-width="2" stroke-dasharray="7 5"/>
+<text x="510" y="612" fill="#5a6072">planned</text>
 </g>
 
 <!-- ===== GCP ===== -->
-<rect x="600" y="40" width="620" height="710" rx="10" fill="none" stroke="#8a93a8" stroke-width="2" stroke-dasharray="7 5"/>
-<text x="616" y="68" font-size="16" font-weight="600" fill="#14161f">GCP · soc-lab-v1 · VPC 10.10.0.0/16</text>
+<rect x="600" y="40" width="620" height="720" rx="10" fill="none" stroke="#8a93a8" stroke-width="2"/>
+<text x="616" y="68" font-size="16" font-weight="600" fill="#14161f">GCP · soc-lab-v1 · VPC 10.10.0.0/16 · on demand</text>
 
 <!-- ops -->
 <rect x="620" y="85" width="580" height="150" rx="8" fill="none" stroke="#5a6072" stroke-dasharray="3 4"/>
-<text x="636" y="105" fill="#5a6072">ops · 10.10.10.0/24</text>
-<rect x="640" y="118" width="250" height="100" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="656" y="144" font-size="15" font-weight="600" fill="#14161f">ts-router</text>
-<text x="656" y="166" fill="#5a6072">e2-micro · always on</text>
-<text x="656" y="186" fill="#5a6072">advertises targets only</text>
-<rect x="910" y="118" width="270" height="100" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="926" y="144" font-size="15" font-weight="600" fill="#14161f">egress-proxy (Squid)</text>
-<text x="926" y="166" fill="#5a6072">allowlist: LLM API only</text>
-<line x1="1050" y1="186" x2="1110" y2="186" stroke="#5a6072" stroke-width="2" marker-end="url(#ad)"/>
+<text x="636" y="105" fill="#5a6072">ops · 10.10.10.0/24 · Cloud NAT</text>
+<rect x="640" y="118" width="250" height="100" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
+<text x="656" y="144" font-size="15" font-weight="600" fill="#14161f">ts-router · 10.10.10.2</text>
+<text x="656" y="166" fill="#5a6072">baked tailnet identity</text>
+<text x="656" y="186" fill="#5a6072">masquerades targets</text>
+<text x="656" y="206" fill="#5a6072">e2-micro, free tier</text>
+<rect x="910" y="118" width="270" height="100" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
+<text x="926" y="144" font-size="15" font-weight="600" fill="#14161f">egress-proxy · 10.10.10.20</text>
+<text x="926" y="166" fill="#5a6072">Squid: LLM API domains only</text>
 <text x="926" y="190" fill="#5a6072">:443 out</text>
-<text x="926" y="208" fill="#5a6072">on demand</text>
+<line x1="990" y1="186" x2="1060" y2="186" stroke="#5a6072" stroke-width="2" marker-end="url(#ad)"/>
+<text x="926" y="208" fill="#5a6072">every request logged</text>
 
 <!-- targets -->
-<rect x="620" y="255" width="580" height="210" rx="8" fill="none" stroke="#5a6072" stroke-dasharray="3 4"/>
-<text x="636" y="275" fill="#5a6072">targets · 10.10.20.0/24 · route to tailnet</text>
-<rect x="640" y="290" width="480" height="160" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="656" y="316" font-size="15" font-weight="600" fill="#14161f">vuln-host · Docker Compose · on demand</text>
+<rect x="620" y="255" width="580" height="200" rx="8" fill="none" stroke="#5a6072" stroke-dasharray="3 4"/>
+<text x="636" y="275" fill="#5a6072">targets · 10.10.20.0/24</text>
+<rect x="640" y="290" width="480" height="150" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-width="1.5"/>
+<text x="656" y="316" font-size="15" font-weight="600" fill="#14161f">vuln-host · 10.10.20.10 · nginx front door</text>
 <g font-size="13">
 <rect x="656" y="330" width="96" height="30" rx="15" fill="#e6e9f2"/><text x="704" y="350" text-anchor="middle" fill="#14161f">Juice Shop</text>
 <rect x="760" y="330" width="70" height="30" rx="15" fill="#e6e9f2"/><text x="795" y="350" text-anchor="middle" fill="#14161f">DVWA</text>
-<rect x="838" y="330" width="70" height="30" rx="15" fill="#e6e9f2"/><text x="873" y="350" text-anchor="middle" fill="#14161f">crAPI</text>
-<rect x="916" y="330" width="76" height="30" rx="15" fill="#e6e9f2"/><text x="954" y="350" text-anchor="middle" fill="#14161f">VAmPI</text>
-<rect x="1000" y="330" width="104" height="30" rx="15" fill="#e6e9f2"/><text x="1052" y="350" text-anchor="middle" fill="#14161f">vuln images</text>
+<rect x="838" y="330" width="70" height="30" rx="15" fill="#e6e9f2"/><text x="873" y="350" text-anchor="middle" fill="#14161f">VAmPI</text>
+<rect x="916" y="330" width="70" height="30" rx="15" fill="#e6e9f2"/><text x="951" y="350" text-anchor="middle" fill="#14161f">crAPI</text>
 </g>
-<text x="656" y="386" fill="#0d7f86">Wazuh agent: vulnerability detection, FIM,</text>
-<text x="656" y="406" fill="#0d7f86">Docker events, web access logs</text>
-<text x="656" y="432" fill="#5a6072">AppSec · API testing · vuln management</text>
-<line x1="760" y1="288" x2="760" y2="222" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
-<text x="770" y="246" fill="#0d7f86">agent</text>
+<text x="656" y="386" fill="#0d7f86">Wazuh agent 001 (baked key): web logs,</text>
+<text x="656" y="406" fill="#0d7f86">vulnerability detection, FIM</text>
+<text x="656" y="428" fill="#5a6072">no internet · Packer image · reset in ~3.5 min</text>
+<line x1="860" y1="288" x2="860" y2="222" stroke="#0d7f86" stroke-width="2.5" marker-end="url(#at)"/>
+<text x="870" y="246" fill="#0d7f86">agent · only route home</text>
 
 <!-- artex -->
-<rect x="620" y="485" width="580" height="180" rx="8" fill="none" stroke="#5a6072" stroke-dasharray="3 4"/>
-<text x="636" y="505" fill="#5a6072">artex · 10.10.40.0/24 · no route home</text>
-<rect x="640" y="520" width="300" height="128" rx="8" fill="#f4f6fb" stroke="#d23a22" stroke-width="1.5" stroke-dasharray="7 5"/>
-<text x="656" y="546" font-size="15" font-weight="600" fill="#14161f">artex-1 · on demand</text>
-<text x="656" y="568" fill="#5a6072">ARTEX agent framework</text>
-<text x="656" y="588" fill="#5a6072">run log + DB exported as</text>
-<text x="656" y="608" fill="#5a6072">ground truth for detections</text>
-<text x="656" y="632" fill="#d23a22">route tag excludes tailnet</text>
-<line x1="790" y1="518" x2="790" y2="454" stroke="#d23a22" stroke-width="2.5" marker-end="url(#aa)"/>
-<text x="800" y="478" fill="#d23a22">attacks · app ports only</text>
-<polyline points="942,580 1160,580 1160,222" fill="none" stroke="#5a6072" stroke-width="2" marker-end="url(#ad)"/>
-<text x="955" y="572" fill="#5a6072">LLM calls via :3128</text>
+<rect x="620" y="475" width="580" height="180" rx="8" fill="none" stroke="#5a6072" stroke-dasharray="3 4"/>
+<text x="636" y="495" fill="#5a6072">artex · 10.10.40.0/24 · no NAT</text>
+<rect x="640" y="510" width="300" height="128" rx="8" fill="#f4f6fb" stroke="#d23a22" stroke-width="1.5"/>
+<text x="656" y="536" font-size="15" font-weight="600" fill="#14161f">artex-1 · 10.10.40.10</text>
+<text x="656" y="558" fill="#5a6072">ARTEX 0.7.2 · no route home</text>
+<text x="656" y="578" fill="#5a6072">DB exported after each run</text>
+<text x="656" y="598" fill="#5a6072">as ground truth</text>
+<text x="656" y="624" fill="#d23a22">14-point fence check passes</text>
+<line x1="900" y1="508" x2="900" y2="444" stroke="#d23a22" stroke-width="2.5" marker-end="url(#aa)"/>
+<text x="910" y="468" fill="#d23a22">attacks · app ports only</text>
+<polyline points="942,572 1160,572 1160,222" fill="none" stroke="#5a6072" stroke-width="2" marker-end="url(#ad)"/>
+<text x="955" y="564" fill="#5a6072">LLM calls via :3128</text>
 
-<!-- on demand -->
-<rect x="620" y="680" width="580" height="54" rx="8" fill="#f4f6fb" stroke="#8a93a8" stroke-dasharray="7 5"/>
-<text x="636" y="704" fill="#14161f">make up / make down start and stop targets, ARTEX and Squid</text>
-<text x="636" y="724" fill="#5a6072">Stopped VMs keep disks and agent keys · Cloud NAT for setup egress</text>
+<!-- lifecycle -->
+<rect x="620" y="675" width="580" height="66" rx="8" fill="#f4f6fb" stroke="#8a93a8"/>
+<text x="636" y="700" fill="#14161f">make apply: all four VMs from Packer images, ready in ~3.5 min</text>
+<text x="636" y="722" fill="#5a6072">make teardown: only the images remain, about $0.75/month</text>
 </svg>
-<figcaption>Every telemetry arrow ends at the one Wazuh VM, on ports 1514 and 1515. ARTEX can reach the vulnerable apps and the LLM API proxy, and has no route home. Dashed boxes are planned; only the Wazuh VM, the NAS, Proxmox and the Legion exist today.</figcaption>
+<figcaption>Every telemetry arrow ends at Wazuh on ports 1514 and 1515. GCP reaches it through the router, the tailnet and the home gateway, which advertises only 192.168.1.155. ARTEX reaches vuln-host's apps and the LLM proxy, and nothing at home. Dashed boxes (the Legion lab) are planned; everything else is built.</figcaption>
 </figure>
 </div>
 </div>
@@ -214,24 +215,25 @@ li{margin-bottom:8px}
 <table class="stack">
 <thead><tr><th>From</th><th>To</th><th>Port</th><th>Why</th></tr></thead>
 <tbody>
-<tr><td>vuln-host</td><td>Wazuh, over Tailscale</td><td>1514, 1515</td><td>agent events, enrollment</td></tr>
-<tr><td>Legion lab VMs</td><td>Wazuh, over LAN via OPNsense</td><td>1514, 1515</td><td>agent events, enrollment</td></tr>
-<tr><td>artex-1</td><td>vuln-host</td><td>app ports</td><td>attack traffic</td></tr>
-<tr><td>artex-1</td><td>egress-proxy</td><td>3128</td><td>LLM API calls, allowlisted</td></tr>
-<tr><td>Your Mac</td><td>all sites, over Tailscale</td><td>SSH, 443</td><td>admin, dashboard</td></tr>
-<tr><td>Wazuh</td><td>NAS</td><td>NFS or SMB</td><td>archives, indexer snapshots</td></tr>
+<tr><td>vuln-host</td><td>Wazuh, via router, tailnet, home gateway</td><td>1514, 1515</td><td>agent events, enrollment</td></tr>
+<tr><td>artex-1</td><td>vuln-host</td><td>80, 3000, 8081, 5000, 8880, 8026</td><td>attack traffic</td></tr>
+<tr><td>artex-1</td><td>egress-proxy</td><td>3128</td><td>LLM API calls</td></tr>
+<tr><td>egress-proxy</td><td>openrouter.ai, api.deepseek.com, api.anthropic.com</td><td>443</td><td>the allowlist</td></tr>
+<tr><td>Your Mac</td><td>vuln-host, over the tailnet</td><td>apps, SSH</td><td>admin, manual testing</td></tr>
+<tr><td>Wazuh</td><td>NAS</td><td>NFS or SMB</td><td>archives, snapshots</td></tr>
+<tr><td>Legion lab VMs</td><td>Wazuh, over LAN via OPNsense</td><td>1514, 1515</td><td>planned</td></tr>
 </tbody>
 </table>
 </div>
 <div>
-<h2>Blocked by design</h2>
+<h2>Blocked, and checked</h2>
 <ul>
-<li><span class="k">ARTEX → home:</span> no route at all. GCP routes to the tailnet carry a tag only the targets have.</li>
-<li><span class="k">vuln-host → home LAN:</span> the Tailscale ACL allows the Wazuh agent ports and nothing else.</li>
-<li><span class="k">purple-lab → 192.168.1.0/24:</span> OPNsense drops everything except Wazuh 1514/1515.</li>
-<li><span class="k">Vagrant's NAT adapter:</span> link cut after provisioning, so lab VMs can't bypass OPNsense.</li>
-<li><span class="k">Guest ↔ Legion host:</span> shared folders, clipboard and drag-and-drop off.</li>
-<li><span class="k">Wazuh API :55000:</span> never exposed on the tailnet.</li>
+<li><span class="k">ARTEX → home, tailnet, router, internet, public DNS:</span> no route and no NAT. <code>make artex-verify</code> checks each one.</li>
+<li><span class="k">vuln-host → anything at home but Wazuh 1514/1515:</span> Wazuh's dashboard and API, the Pi and dockerhome tested blocked.</li>
+<li><span class="k">vuln-host → internet:</span> it boots from its image, so it has no setup egress.</li>
+<li><span class="k">GCP router → tailnet:</span> the Tailscale policy grants tag:soc-gcp only 192.168.1.155 on two ports, and its tests reject any change that widens that.</li>
+<li><span class="k">Containers → metadata server:</span> blocked on vuln-host and artex-1. Neither VM has a service account.</li>
+<li><span class="k">purple-lab → 192.168.1.0/24:</span> OPNsense drops everything but Wazuh (planned).</li>
 </ul>
 </div>
 </div>
@@ -242,20 +244,19 @@ li{margin-bottom:8px}
 <div>
 <h2>When each part is up</h2>
 <div class="steps">
-<div class="step"><span>Wazuh + NAS</span><div class="bar"><i style="left:0;width:100%"></i><span>always on</span></div></div>
-<div class="step"><span>ts-router</span><div class="bar"><i style="left:0;width:100%"></i><span>always on · free e2-micro</span></div></div>
-<div class="step"><span>GCP targets, ARTEX</span><div class="bar"><i style="left:55%;width:20%"></i><span>on demand</span></div></div>
+<div class="step"><span>Wazuh, NAS, gateway</span><div class="bar"><i style="left:0;width:100%"></i><span>always on</span></div></div>
+<div class="step"><span>GCP lab</span><div class="bar"><i style="left:55%;width:20%"></i><span>on demand</span></div></div>
 <div class="step"><span>Legion lab</span><div class="bar"><i style="left:60%;width:12%"></i><span>per exercise</span></div></div>
 </div>
 <p class="note" style="margin-top:12px">Bar positions are illustrative.</p>
 </div>
 <div>
-<h2>Still to decide</h2>
+<h2>Next</h2>
 <ul>
-<li><span class="h">Legion build:</span> own Vagrantfile, or GOAD's MINILAB as a base.</li>
+<li><span class="h">First ARTEX run:</span> add an OpenRouter key with a spend limit, approve 10.10.20.10, export the run, compare with Wazuh alerts.</li>
+<li><span class="h">Rule 100100:</span> deploy it into the Wazuh Docker container (the Ansible role still writes to the host).</li>
+<li><span class="h">Legion lab:</span> Vagrant and VirtualBox, OPNsense in front, your own Vagrantfile or GOAD's MINILAB.</li>
 <li><span class="h">Legion host:</span> Memory Integrity off for VirtualBox speed, at a cost to host protection.</li>
-<li><span class="h">Address ranges:</span> 10.66.0.0/24 (purple-lab) and 10.10.40.0/24 (artex) are proposals.</li>
-<li><span class="h">ARTEX telemetry:</span> exported after runs, not live, to keep it off the tailnet.</li>
 </ul>
 </div>
 </div>
