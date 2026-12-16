@@ -57,6 +57,14 @@ locals {
   vuln_host_ip  = cidrhost(local.subnets.targets.cidr, 10) # 10.10.20.10
   target_ports  = concat(["80"], [for a in values(local.apps) : tostring(a.public)])
   artex_enabled = var.enable_artex ? 1 : 0
+
+  # Verified image digests for this ARTEX release (packer/artex-<version>.digests).
+  # artex-1 runs these by digest and never pulls.
+  artex_images = {
+    for l in split("\n", file("${path.module}/../packer/artex-${var.artex_version}.digests")) :
+    split(" ", replace(trimspace(l), "/ +/", " "))[0] => split(" ", replace(trimspace(l), "/ +/", " "))[1]
+    if trimspace(l) != "" && !startswith(trimspace(l), "#")
+  }
 }
 
 # ---------- Secrets (kept in OpenTofu state, delivered via instance metadata) ----------
@@ -251,7 +259,12 @@ resource "google_compute_instance" "artex" {
     enable-oslogin         = "TRUE"
     block-project-ssh-keys = "TRUE"
     startup-script = templatefile("${path.module}/scripts/artex.sh.tftpl", {
+      image_artex    = local.artex_images["artex"]
+      image_runner   = local.artex_images["artex-runner"]
+      image_postgres = local.artex_images["postgres"]
       env = templatefile("${path.module}/scripts/artex.env.tftpl", {
+        image_worker      = local.artex_images["artex-worker"]
+        image_egress      = local.artex_images["artex-egress-proxy"]
         version           = var.artex_version
         postgres_password = random_password.artex_postgres.result
         runner_token      = random_id.artex_runner_token.hex

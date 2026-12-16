@@ -56,6 +56,12 @@ source "googlecompute" "artex" {
 build {
   sources = ["source.googlecompute.artex"]
 
+  # Pinned, verified digests (see the file's header). Only these get pulled.
+  provisioner "file" {
+    source      = "artex-${var.artex_version}.digests"
+    destination = "/tmp/artex.digests"
+  }
+
   provisioner "shell" {
     environment_vars = ["ARTEX_VERSION=${var.artex_version}"]
     execute_command  = "{{ .Vars }} sudo -E bash '{{ .Path }}'"
@@ -65,15 +71,15 @@ build {
       "apt-get -o DPkg::Lock::Timeout=180 update -y",
       "apt-get -o DPkg::Lock::Timeout=180 install -y docker.io docker-compose-v2 git",
       "systemctl enable docker",
+      "install -m 644 /tmp/artex.digests /opt/artex.digests",
       "git clone --depth 1 --branch \"v$ARTEX_VERSION\" https://github.com/BaaRai/ARTEX.git /opt/artex",
-      "cd /opt/artex && echo \"ARTEX v$ARTEX_VERSION $(git rev-parse HEAD)\" | tee /opt/artex/LAB_VERSION",
-      # Compose insists on these even to pull. Placeholders only: this .env is
-      # deleted below, and the real one is written at boot.
-      "cd /opt/artex && printf 'ARTEX_IMAGE_TAG=%s\\nARTEX_RUNNER_TOKEN=pull-only\\nPOSTGRES_PASSWORD=pull-only\\n' \"$ARTEX_VERSION\" > .env",
-      # --profile build-only also pulls the per-task worker and egress-proxy images.
-      "cd /opt/artex && docker compose -f docker-compose.ghcr.yml --profile build-only pull",
-      "rm -f /opt/artex/.env",
-      "docker image ls | tee -a /opt/artex/LAB_VERSION",
+      # The compose files must come from the verified commit, not just the tag.
+      "want=$(awk '$1==\"git-commit\"{print $2}' /opt/artex.digests); got=$(git -C /opt/artex rev-parse HEAD)",
+      "[ \"$want\" = \"$got\" ] || { echo \"ARTEX tag v$ARTEX_VERSION is at $got, expected $want\" >&2; exit 1; }",
+      "echo \"ARTEX v$ARTEX_VERSION $got\" > /opt/artex/LAB_VERSION",
+      # Pull by digest only: a moved or replaced tag can't change what's baked.
+      "awk '!/^#/ && $1!=\"git-commit\" && NF==2 {print $2}' /opt/artex.digests | while read -r ref; do docker pull -q \"$ref\"; done",
+      "docker image ls --digests | tee -a /opt/artex/LAB_VERSION",
       "rm -f /etc/ssh/ssh_host_*",
       "apt-get clean",
     ]

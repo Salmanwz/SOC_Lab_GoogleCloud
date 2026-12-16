@@ -1,7 +1,7 @@
 .PHONY: init plan apply destroy fmt validate up down status teardown reset-vuln-host \
         image-vuln-host agent-key-vuln-host image-ts-router state-ts-router \
         image-egress-proxy image-artex artex-up artex-down artex-verify artex-ui \
-        artex-setup-token artex-export
+        artex-setup-token artex-export verify-artex-images
 
 # Load .env (if present) and map secrets to their TF_VAR_ names.
 LOAD_ENV = set -a; [ -f .env ] && . ./.env; set +a; \
@@ -85,7 +85,10 @@ ARTEX_VERSION ?= 0.7.2
 image-egress-proxy: ## Bake the Squid egress proxy image
 	cd packer && packer init egress-proxy.pkr.hcl && packer build -var project_id=$(PROJECT) -var zone=$(ZONE) egress-proxy.pkr.hcl
 
-image-artex: ## Bake the ARTEX image with every ARTEX container image pre-pulled
+verify-artex-images: ## Check pinned ARTEX images against their build provenance and GitHub
+	python3 -I scripts/verify-artex-images.py $(ARTEX_VERSION)
+
+image-artex: verify-artex-images ## Bake the ARTEX image with every ARTEX container image pre-pulled
 	cd packer && packer init artex.pkr.hcl && packer build -var project_id=$(PROJECT) -var zone=$(ZONE) \
 	  -var artex_version=$(ARTEX_VERSION) artex.pkr.hcl
 

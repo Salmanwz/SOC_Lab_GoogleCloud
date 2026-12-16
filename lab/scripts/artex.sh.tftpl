@@ -16,12 +16,22 @@ cat >"$A/.env" <<'ENV'
 ${env}
 ENV
 
-# Settings ARTEX's compose file doesn't expose through .env.
+# Lab overrides: every service runs the verified image by digest and never
+# pulls (so a moved tag can't swap it), and DNS enrichment is off (ARTEX's
+# compose file doesn't pass ARTEX_DNS_RESOLVERS through .env).
 cat >"$A/docker-compose.lab.yml" <<'LAB'
 services:
   artex:
+    image: ${image_artex}
+    pull_policy: never
     environment:
       ARTEX_DNS_RESOLVERS: "off"
+  artex-runner:
+    image: ${image_runner}
+    pull_policy: never
+  postgres:
+    image: ${image_postgres}
+    pull_policy: never
 LAB
 
 cd "$A"
